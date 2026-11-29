@@ -1,0 +1,28 @@
+# Runs the API together with a real PostgreSQL database:  docker compose up --build
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: notes
+      POSTGRES_PASSWORD: notes
+      POSTGRES_DB: notes
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # keeps data between restarts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notes"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://notes:notes@db:5432/notes
+      SECRET_KEY: ${SECRET_KEY:-dev-only-secret-change-me-0123456789}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
