@@ -1,36 +1,86 @@
-# FastAPI Notes CRUD API
+# FastAPI Notes API
 
-A simple RESTful CRUD API built with **FastAPI** and **SQLModel** that allows users to create, read, update, and delete notes.
+![CI](https://github.com/Ashy2002/FastAPI-NOTES-CRUD/actions/workflows/ci.yml/badge.svg)
 
-## Tech Stack
-- Python
-- FastAPI
-- SQLModel
-- SQLite
+A multi-user REST API for notes, built with **FastAPI** and **SQLModel**. Users sign up and log in with **JWT authentication**, and each user can only see and edit their own notes. Notes support tags, full-text search, filtering and pagination. The project includes automated tests, a Docker image, a Docker Compose setup with PostgreSQL, and a GitHub Actions CI pipeline.
+
+## Tech stack
+- **Python 3.13**, **FastAPI**, **SQLModel** (SQLAlchemy + Pydantic)
+- **PostgreSQL** in production/Docker, **SQLite** for local development
+- **JWT** (PyJWT) + **Argon2** password hashing (pwdlib)
+- **pytest**, **Ruff** (lint/format), **Docker**, **GitHub Actions**
 
 ## Features
-- Create notes with title and content
-- Retrieve all notes or filter by completion status
-- Update notes (partial updates supported)
-- Delete notes
-- Automatic database creation on startup
+- Register / login (OAuth2 password flow) → bearer token
+- Per-user data isolation: other users' notes return `404`
+- CRUD for notes with partial updates (`PATCH`)
+- Many-to-many **tags** (normalized: trimmed, lower-cased, de-duplicated)
+- Search (`?q=`), filter by status (`?is_done=`) or tag (`?tag=`)
+- Pagination (`?limit=&offset=`) with a `total` count
+- Input validation (email format, password length, title length)
+- `/health` endpoint for container health checks
+- Config from environment variables, no secrets in code
 
-## API Endpoints
+## API
 
-| Method | Endpoint | Description |
-|------|--------|-------------|
-| POST | /notes | Create a new note |
-| GET | /notes | List all notes |
-| GET | /notes/{id} | Get a specific note |
-| PATCH | /notes/{id} | Update a note |
-| DELETE | /notes/{id} | Delete a note |
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `/auth/register` | – | Create an account |
+| POST | `/auth/login` | – | Get an access token (form: `username`, `password`) |
+| GET | `/auth/me` | ✔ | Current user |
+| POST | `/notes` | ✔ | Create a note |
+| GET | `/notes` | ✔ | List notes (`q`, `tag`, `is_done`, `limit`, `offset`) |
+| GET | `/notes/{id}` | ✔ | Get a note |
+| PATCH | `/notes/{id}` | ✔ | Update a note |
+| DELETE | `/notes/{id}` | ✔ | Delete a note |
+| GET | `/health` | – | Health check |
 
-## Setup & Run
+Interactive docs: http://127.0.0.1:8000/docs (click **Authorize** to log in).
+
+## Run locally
 
 ```bash
-git clone https://github.com/yourusername/fastapi-notes-crud.git
-cd fastapi-notes-crud
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+git clone https://github.com/Ashy2002/FastAPI-NOTES-CRUD.git
+cd FastAPI-NOTES-CRUD
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env               # then set SECRET_KEY
+fastapi dev app/main.py            # or: uvicorn app.main:app --reload
 ```
-API will be available at http://127.0.0.1:8000/docs after running it in the terminal
+
+## Run with Docker + PostgreSQL
+
+```bash
+docker compose up --build
+```
+The API is then at http://localhost:8000/docs, backed by a Postgres container whose data persists in a Docker volume.
+
+## Tests and linting
+
+```bash
+pytest -q
+ruff check . && ruff format --check .
+```
+Every test runs against a fresh in-memory database. They cover auth, token expiry, data isolation between users, search/tag/pagination and validation. CI runs the same checks on every push and pull request, then builds the Docker image and smoke-tests it.
+
+## Project structure
+
+```
+app/
+  main.py          # app setup, routers, lifespan
+  config.py        # settings from environment variables
+  database.py      # engine + per-request session
+  models.py        # tables (User, Note, Tag, NoteTagLink) and API schemas
+  security.py      # password hashing, JWT create/verify, current-user dependency
+  routers/
+    auth.py        # register, login, me
+    notes.py       # notes CRUD, search, pagination
+tests/             # pytest suite
+Dockerfile, docker-compose.yml, .github/workflows/ci.yml
+```
+
+## Deploying for free
+1. Create a free Postgres database on [Neon](https://neon.tech) or [Supabase](https://supabase.com) and copy its connection string (`postgresql+psycopg://...`).
+2. Deploy this repo on [Render](https://render.com) as a Docker web service (free tier).
+3. Set the `DATABASE_URL` and `SECRET_KEY` environment variables there.
